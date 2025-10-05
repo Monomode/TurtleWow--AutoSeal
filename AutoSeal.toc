@@ -1,5 +1,5 @@
 ## Interface: 11200
-## Title: AutoSeal
+## Title: |cff7fff7f TurtleWOW|r AutoSeal
 ## Notes: Keeps Seal of the Crusader active during combat
 ## Author: ChatGPT
 ## Version: 1.0
