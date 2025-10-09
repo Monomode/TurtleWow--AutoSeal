@@ -72,16 +72,18 @@ AutoSealFrame:SetScript("OnEvent", function(self, event, arg1)
     end
 end)
 
+
 -- === POLL BACKUP (safety check) ===
 -- Runs every second to catch edge cases like seal expiration without aura update
-local elapsed = 0
-AutoSealFrame:SetScript("OnUpdate", function(self, delta)
-    elapsed = elapsed + delta
-    if elapsed >= 1.0 then
-        elapsed = 0
+local lastCheck = 0
+AutoSealFrame:SetScript("OnUpdate", function(self)
+    local now = GetTime()
+    if (now - lastCheck) >= 1.0 then
+        lastCheck = now
         EnsureSealActive()
     end
 end)
+
 
 -- === SLASH COMMAND ===
 SLASH_AUTOSEAL1 = "/autoseal"
