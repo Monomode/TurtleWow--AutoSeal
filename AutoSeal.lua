@@ -68,16 +68,21 @@ local function CastSealIfNeeded()
 end
 
 -- ================================
--- TIMER LOOP
+-- TIMER LOOP (safe for nil elapsed)
 -- ================================
 local lastCheck = 0
 AutoSeal:SetScript("OnUpdate", function(_, elapsed)
+    if not elapsed or type(elapsed) ~= "number" then
+        elapsed = 0.1 -- fallback safety tick
+    end
+
     lastCheck = lastCheck + elapsed
     if lastCheck >= AutoSealSettings.check_interval then
         CastSealIfNeeded()
         lastCheck = 0
     end
 end)
+
 
 -- ================================
 -- SLASH COMMANDS
