@@ -33,18 +33,25 @@ local function PlayerHasBuff(name)
 end
 
 -- Cast the seal if needed
+local lastSealCast = 0
+
 local function EnsureSealActive()
     if not AutoSealSettings.enabled then return end
     if UnitIsDeadOrGhost("player") then return end
     if AutoSealSettings.combat_only and not UnitAffectingCombat("player") then return end
 
+    local now = GetTime()
+    if (now - lastSealCast) < 1.5 then return end  -- prevent rapid spam
+
     if not PlayerHasBuff(SEAL_NAME) then
         CastSpellByName(SEAL_NAME)
+        lastSealCast = now
         if AutoSealSettings.announce then
             SealPrint("Casting "..SEAL_NAME.."!")
         end
     end
 end
+
 
 -- Event handler
 AutoSealFrame:RegisterEvent("PLAYER_REGEN_DISABLED")  -- Entering combat
