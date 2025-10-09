@@ -1,107 +1,109 @@
 -- AutoSeal.lua
--- Keeps Seal of the Crusader active during combat and auto-attacks
+-- Automatically recasts your chosen Paladin Seal if it expires or isn’t active.
 
-local AutoSealFrame = CreateFrame("Frame")
+local AutoSeal = CreateFrame("Frame")
+local DEBUG_MODE = false
 
--- === CONFIG ===
-local SEAL_NAME = "Seal of the Crusader"
-local AutoSealSettings = {
+-- ================================
+-- CONFIGURATION
+-- ================================
+local defaults = {
     enabled = true,
     combat_only = true,
-    announce = true,
+    seal_name = "Seal of the Crusader",
+    check_interval = 1.5,
 }
 
--- === UTILITIES ===
-local function SealPrint(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff00ff00[AutoSeal]|r "..msg)
+if not AutoSealSettings then
+    AutoSealSettings = defaults
+else
+    for k, v in pairs(defaults) do
+        if AutoSealSettings[k] == nil then
+            AutoSealSettings[k] = v
+        end
+    end
 end
 
-local function PlayerHasBuff(name)
-    local i = 1
-    while true do
-        local buff = UnitBuff("player", i)
-        if not buff then break end
-        if buff == name then
+local function debug(msg)
+    if DEBUG_MODE then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff00ffff[AutoSeal Debug]|r " .. msg)
+    end
+end
+
+-- ================================
+-- HELPER FUNCTIONS
+-- ================================
+
+-- Corrected Vanilla-compatible buff check
+local function IsSealActive(sealName)
+    for i = 0, 31 do
+        local buffIndex = GetPlayerBuff(i, "HELPFUL|PASSIVE")
+        if buffIndex < 0 then
+            break
+        end
+
+        local buffName = GetPlayerBuffName(buffIndex)
+        if buffName and string.find(buffName, sealName) then
+            debug("Found active seal: " .. buffName)
             return true
         end
-        i = i + 1
     end
     return false
 end
 
--- === CORE ===
-local lastSealCast = 0
-local function EnsureSealActive()
+local function CastSealIfNeeded()
     if not AutoSealSettings.enabled then return end
     if UnitIsDeadOrGhost("player") then return end
     if AutoSealSettings.combat_only and not UnitAffectingCombat("player") then return end
 
-    local now = GetTime()
-    if (now - lastSealCast) < 1.5 then return end  -- avoid spam
-
-    if not PlayerHasBuff(SEAL_NAME) then
-        CastSpellByName(SEAL_NAME)
-        lastSealCast = now
-        if AutoSealSettings.announce then
-            SealPrint("Casting "..SEAL_NAME.."!")
+    local seal = AutoSealSettings.seal_name
+    if not IsSealActive(seal) then
+        if not CastingInfo() and not ChannelInfo() then
+            CastSpellByName(seal)
+            DEFAULT_CHAT_FRAME:AddMessage("|cffffd000[AutoSeal]|r Casting " .. seal)
         end
+    else
+        debug("Seal already active; skipping cast.")
     end
 end
 
--- === EVENTS ===
-AutoSealFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-AutoSealFrame:RegisterEvent("PLAYER_REGEN_DISABLED")  -- Enter combat
-AutoSealFrame:RegisterEvent("UNIT_AURA")              -- Buff change
-AutoSealFrame:RegisterEvent("UNIT_COMBAT")            -- Attacks / damage swings
-
-AutoSealFrame:SetScript("OnEvent", function(self, event, arg1)
-    if not AutoSealSettings.enabled then return end
-
-    if event == "PLAYER_ENTERING_WORLD" then
-        SealPrint("Loaded. Watching for "..SEAL_NAME..". Use /autoseal to toggle.")
-
-    elseif event == "PLAYER_REGEN_DISABLED" then
-        EnsureSealActive()
-
-    elseif event == "UNIT_AURA" and arg1 == "player" then
-        EnsureSealActive()
-
-    elseif event == "UNIT_COMBAT" and arg1 == "player" then
-        -- Any swing, Crusader Strike, or auto-attack triggers this
-        EnsureSealActive()
-    end
-end)
-
-
--- === POLL BACKUP (safety check) ===
--- Runs every second to catch edge cases like seal expiration without aura update
+-- ================================
+-- TIMER LOOP
+-- ================================
 local lastCheck = 0
-AutoSealFrame:SetScript("OnUpdate", function(self)
-    local now = GetTime()
-    if (now - lastCheck) >= 1.0 then
-        lastCheck = now
-        EnsureSealActive()
+AutoSeal:SetScript("OnUpdate", function(_, elapsed)
+    lastCheck = lastCheck + elapsed
+    if lastCheck >= AutoSealSettings.check_interval then
+        CastSealIfNeeded()
+        lastCheck = 0
     end
 end)
 
-
--- === SLASH COMMAND ===
+-- ================================
+-- SLASH COMMANDS
+-- ================================
 SLASH_AUTOSEAL1 = "/autoseal"
 SlashCmdList["AUTOSEAL"] = function(msg)
-    msg = string.lower(msg or "")
-    if msg == "off" then
-        AutoSealSettings.enabled = false
-        SealPrint("Disabled.")
-    elseif msg == "on" then
+    local cmd, rest = string.match(msg, "(%S+)%s*(.*)")
+    cmd = string.lower(cmd or "")
+
+    if cmd == "on" then
         AutoSealSettings.enabled = true
-        SealPrint("Enabled.")
-    elseif msg == "announce" then
-        AutoSealSettings.announce = not AutoSealSettings.announce
-        SealPrint("Announce is now "..(AutoSealSettings.announce and "ON" or "OFF"))
-    elseif msg == "combat" then
-        AutoSealSettings.combat_only = not AutoSealSettings.combat_only
-        SealPrint("Combat-only mode is now "..(AutoSealSettings.combat_only and "ON" or "OFF"))
+        DEFAULT_CHAT_FRAME:AddMessage("|cff00ff00AutoSeal enabled.|r")
+    elseif cmd == "off" then
+        AutoSealSettings.enabled = false
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff0000AutoSeal disabled.|r")
+    elseif cmd == "seal" and rest ~= "" then
+        AutoSealSettings.seal_name = rest
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffff00AutoSeal set to:|r " .. rest)
+    elseif cmd == "debug" then
+        DEBUG_MODE = not DEBUG_MODE
+        DEFAULT_CHAT_FRAME:AddMessage("Debug mode: " .. tostring(DEBUG_MODE))
     else
-        SealPrint("Commands: /autoseal on | off | announce | combat")
+        DEFAULT_CHAT_FRAME:AddMessage("|cff00ffffAutoSeal Commands:")
+        DEFAULT_CHAT_FRAME:AddMessage("/autoseal on - enable")
+        DEFAULT_CHAT_FRAME:AddMessage("/autoseal off - disable")
+        DEFAULT_CHAT_FRAME:AddMessage("/autoseal seal <name> - change active seal")
+        DEFAULT_CHAT_FRAME:AddMessage("/autoseal debug - toggle debug output")
     end
 end
